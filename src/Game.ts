@@ -11,7 +11,7 @@ import { CookieDirector, type Cookie } from './entities/CookieDirector';
 import { Particles, SnowFall, SpeedLines } from './fx/Particles';
 import { Hud } from './ui/Hud';
 import { Mountains, Sky, World, type Level } from './world/World';
-import { Rink } from './world/rink';
+import { Rink, surfaceAt } from './world/rink';
 import type { Obstacle } from './world/Chunk';
 import { featureAt, groundHeight, setTerrainMode, type GameMode } from './world/terrain';
 
@@ -44,6 +44,8 @@ export class Game {
   private readonly world: World;
   private readonly rink: Rink;
   private mode: GameMode = 'ski';
+  /** Skating: was the doctor on ice last time we looked? */
+  private onIce = true;
   private readonly sky: Sky;
   private readonly mountains = new Mountains();
   private readonly player = new Player();
@@ -192,6 +194,7 @@ export class Game {
     this.nextMilestone = 500;
     this.catcher = null;
     this.input.clearJump();
+    this.onIce = true;
   }
 
   private toMenu(): void {
@@ -274,9 +277,9 @@ export class Game {
   // Simulation
   // -------------------------------------------------------------------------
 
-  /** Cruising speed (m/s) ramps up over the run. The rink is slower: it has to fit. */
+  /** Cruising speed (m/s) ramps up over the run. */
   private get cruise(): number {
-    if (this.skating) return 15 + 9 * (1 - Math.exp(-this.elapsed / 90));
+    if (this.skating) return 30 + 18 * (1 - Math.exp(-this.elapsed / 90));
     return 30 + 32 * (1 - Math.exp(-this.elapsed / 110));
   }
 
@@ -340,7 +343,7 @@ export class Game {
   }
 
   private get speedN(): number {
-    return clamp(this.player.actualSpeed / (this.skating ? 40 : 70), 0, 1);
+    return clamp(this.player.actualSpeed / (this.skating ? 80 : 70), 0, 1);
   }
 
   private focus(): CamFocus {
@@ -394,6 +397,7 @@ export class Game {
       this.checkObstacles();
       this.checkPickups();
       if (p.inGap()) this.fellInGap();
+      if (this.skating) this.checkIce();
 
       const caught = this.director.step(h, p, this.level, cruise, this.crashes, {
         trip: (c, o) => this.onClownTrip(c, o),
@@ -649,6 +653,19 @@ export class Game {
     this.particles.burst(this.tmp.copy(p.pos).setY(p.pos.y + 1), 60, 9, [SNOW, SNOW_BLUE], 0.6, 1);
     if (counted) this.registerCrash('CREVASSE!');
     else this.hud.popup('CREVASSE!', '#9fe8ff', true);
+  }
+
+  /** The trails have no fence: skate off the ice and you fall. */
+  private checkIce(): void {
+    const p = this.player;
+    if (!p.grounded || p.crashed) return;
+    const ice = surfaceAt(p.pos.x, p.pos.z) !== 'snow';
+    const fell = this.onIce && !ice;
+    this.onIce = ice;
+    // Knocked back the way you came; no count while still recovering from a hit.
+    if (!fell || !p.crash(p.pos.x + p.vx * 0.1, p.pos.z + p.vz * 0.1)) return;
+    this.particles.burst(this.tmp.copy(p.pos).setY(p.pos.y + 0.5), 60, 9, [SNOW, SNOW_BLUE], 0.6, 1);
+    this.registerCrash('WIPEOUT!');
   }
 
   private onClownTrip(c: Clown, o: Obstacle): void {

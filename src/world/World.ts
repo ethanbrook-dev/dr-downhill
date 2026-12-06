@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { Chunk, type Obstacle, type Pickup } from './Chunk';
-import { CHUNK_LEN, resetFeatureCache } from './terrain';
+import { CHUNK_LEN, isSkating, resetFeatureCache } from './terrain';
 import { geos, mats } from './props';
+import { clamp } from '../core/math';
 
 const CHUNKS_BEHIND = 2;
 const CHUNKS_AHEAD = 6;
@@ -109,6 +110,7 @@ export class Sky {
 /** Ring of distant peaks that stay on the horizon as you descend. */
 export class Mountains {
   readonly group = new THREE.Group();
+  private readonly facing = new THREE.Vector3();
 
   constructor() {
     const count = 34;
@@ -125,6 +127,10 @@ export class Mountains {
   }
 
   update(camera: THREE.Camera): void {
-    this.group.position.set(camera.position.x, camera.position.y - 220, camera.position.z);
+    // On the slope the ground falls away ahead, so sink the peaks as the camera tilts
+    // down or their lower flanks fill the sky.
+    const tilt = clamp(-camera.getWorldDirection(this.facing).y * 2, 0, 1);
+    const drop = isSkating() ? 220 : 220 + tilt * 300;
+    this.group.position.set(camera.position.x, camera.position.y - drop, camera.position.z);
   }
 }

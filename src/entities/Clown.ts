@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clamp, damp, lerp, wrapAngle } from '../core/math';
 import { PATH_HALF, gapDepth, groundHeight, pathX } from '../world/terrain';
-import { confineToRink } from '../world/rink';
+import { keepInWorld } from '../world/rink';
 import { ClownModel, CLOWN_PALETTES, type ClownStyle } from './ClownModel';
 import type { Player } from './Player';
 
@@ -140,7 +140,7 @@ export class Clown {
     this.phase += dt * 2;
   }
 
-  /** Rink chaser: cuts across the ice at the doctor, hanging back until enraged. */
+  /** Skating chaser: hops the boards and cuts through the woods, hanging back until enraged. */
   stepRinkChaser(dt: number, player: Player, cruise: number, state: ChaserState): void {
     const dist = this.distanceTo(player);
     const lead = Math.min(0.5, dist / 60);
@@ -157,6 +157,8 @@ export class Clown {
       const hold = RINK_LEASH[Math.min(state.crashes, 2)];
       if (dist < hold) target = Math.min(target, player.actualSpeed * 0.8) * clamp((dist - hold * 0.5) / (hold * 0.5), 0, 1);
     }
+    // Left far behind out on the trails, it hustles to catch up.
+    if (dist > 50) target = Math.max(target, player.actualSpeed + Math.min(8, (dist - 50) * 0.3));
     this.lunge = damp(this.lunge, enraged && dist < 7 ? 1 : 0, 5, dt);
     target += this.lunge * 3;
     // No cheap kills while the doctor is picking himself up.
@@ -164,7 +166,7 @@ export class Clown {
 
     this.tripCooldown = Math.max(0, this.tripCooldown - dt);
     this.moveForward(dt, target, 2.5);
-    confineToRink(this.pos, 0.7);
+    keepInWorld(this.pos, 1.5);
     this.phase += dt * (2 + this.speed * 0.4);
   }
 

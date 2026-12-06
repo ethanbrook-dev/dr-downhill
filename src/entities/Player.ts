@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { approach, clamp, damp, wrapAngle } from '../core/math';
 import { PATH_HALF, groundHeight, isSkating, pathX, rampSurface, rawHeight } from '../world/terrain';
-import { confineToRink, RINK_START_Z } from '../world/rink';
+import { blockAtBoards, keepInWorld, surfaceAt, RINK_START_Z } from '../world/rink';
 import { DoctorModel } from './DoctorModel';
 
 export interface SteerInput {
@@ -101,8 +101,12 @@ export class Player {
     let target = cruise * carveDrag * (this.tuck ? 1.12 : 1) * (this.boost > 0 ? 1.4 : 1) * (this.slowTime > 0 ? this.slowFactor : 1) * (this.nitro > 0 ? NITRO_SPEED : 1);
     // Tumbling keeps you sliding downhill; well below target you power back up quickly.
     if (this.crashed) target = cruise * 0.35;
+    // Off the ice you can only crawl through the snow.
+    const inSnow = skating && this.grounded && surfaceAt(this.pos.x, this.pos.z) === 'snow';
+    if (inSnow) target = Math.min(target, 9);
     let accel = this.speed < target ? (this.speed < target * 0.7 ? 20 : 9) + cruise * 0.12 : 18;
     if (this.nitro > 0) accel = 45;
+    if (inSnow && this.speed > target) accel = 70;
     if (this.grounded || this.crashed) this.speed = approach(this.speed, target, accel * dt);
 
     // Velocity lags heading slightly, which produces a drift/carve feel.
@@ -121,9 +125,15 @@ export class Player {
       this.speed *= 1 - Math.min(0.5, wall * 0.04) * dt;
     }
 
+    const prevX = this.pos.x;
+    const prevZ = this.pos.z;
     this.pos.x += this.vx * dt;
     this.pos.z += this.vz * dt;
-    if (skating) this.bounceOffBoards();
+    if (skating) {
+      // Rink boards and the cliff edge: never a crash, they just turn you aside.
+      this.deflect(blockAtBoards(prevX, prevZ, this.pos));
+      this.deflect(keepInWorld(this.pos, PLAYER_RADIUS + 0.8));
+    }
 
     // Vertical: glue to the snow unless launched by a ramp, a gap, or a jump.
     const ground = groundHeight(this.pos.x, this.pos.z);
@@ -165,9 +175,8 @@ export class Player {
     return landing;
   }
 
-  /** Rink boards: never a crash, they just turn you to glide along them. */
-  private bounceOffBoards(): void {
-    const n = confineToRink(this.pos, PLAYER_RADIUS);
+  /** Glide along a wall whose normal `n` points into it. */
+  private deflect(n: { x: number; z: number } | null): void {
     if (!n) return;
     const into = this.vx * n.x + this.vz * n.z;
     if (into > 0) {

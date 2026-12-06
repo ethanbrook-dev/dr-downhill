@@ -46,7 +46,7 @@ Works on phones too. On-screen buttons show up automatically on touch devices.
 Pick on the home menu (click, or <kbd>←</kbd> <kbd>→</kbd>).
 
 - **Ski:** the endless mountain.
-- **Ice skate:** a flat, enclosed rink. Steer all the way round, dodge cones and snowmen, and outskate the clown. Grab **NITRO** bottles for a burst of speed. Pickups respawn, so keep lapping. The boards just turn you, they never count as a crash.
+- **Ice skate:** a flat outdoor rink with gates onto ice trails that loop through the forest. Steer all the way round, dodge cones and snowmen, and outskate the clown. Grab **NITRO** bottles for a burst of speed. Pickups respawn. The boards just turn you, but the trails have **no fence**: skate off the ice and you wipe out (that's a crash). One trail runs along a cliff, which you can't fall off.
 
 ---
 

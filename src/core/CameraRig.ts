@@ -89,10 +89,10 @@ export class CameraRig {
       default: {
         yaw = f.heading * (f.rink ? 1 : 0.5);
         yawRate = f.rink ? 5 : 3.5;
-        // High chase cam pitched ~50 deg down: doctor near the bottom, slope ahead in view.
-        dist = 6.5 + f.speedN * 1.5;
-        height = 13 + f.speedN * 1.5;
-        const ahead = 6;
+        // Low chase cam pitched ~30 deg down: doctor below centre, world and horizon ahead.
+        dist = 9 + f.speedN * 1.5;
+        height = 8.5 + f.speedN;
+        const ahead = 12;
         const aim = f.heading * (f.rink ? 1 : 0.7);
         lookAt.set(
           this.target.x + Math.sin(aim) * ahead,
