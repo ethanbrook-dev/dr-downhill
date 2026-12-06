@@ -166,7 +166,12 @@ export class Clown {
 
     this.tripCooldown = Math.max(0, this.tripCooldown - dt);
     this.moveForward(dt, target, 2.5);
-    keepInWorld(this.pos, 1.5);
+    const wall = keepInWorld(this.pos, 1.5);
+    if (wall) {
+      // Round a mountain rather than grinding into it: take the side nearer the doctor.
+      const side = -wall.z * dx + wall.x * dz >= 0 ? 1 : -1;
+      this.heading += wrapAngle(Math.atan2(-wall.z * side, -wall.x * side) - this.heading);
+    }
     this.phase += dt * (2 + this.speed * 0.4);
   }
 

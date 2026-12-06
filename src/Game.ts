@@ -495,7 +495,7 @@ export class Game {
       o.struck = true;
       o.shake = 1;
       if (o.kind === 'snowman') this.smash(o);
-      const debris = o.kind === 'tree' ? [SNOW, LEAF, BARK] : o.kind === 'rock' ? [SNOW, ROCK] : o.kind === 'cone' ? [SNOW, RAGE_HOT] : [SNOW, BARK];
+      const debris = o.kind === 'tree' ? [SNOW, LEAF, BARK] : o.kind === 'rock' ? [SNOW, ROCK] : o.kind === 'cone' ? [SNOW, RAGE_HOT] : o.kind === 'cactus' ? [SNOW, LEAF] : o.kind === 'weird' ? CONFETTI : [SNOW, BARK];
       this.particles.burst(at, 60, 10, debris, 0.5, 1.1);
       this.registerCrash(OUCH[Math.floor(Math.random() * OUCH.length)]);
     });

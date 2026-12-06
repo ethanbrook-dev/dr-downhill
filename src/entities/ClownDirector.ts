@@ -153,8 +153,8 @@ export class ClownDirector {
         if (c.stumble <= 0) {
           // Occasionally trips over things on the piste; otherwise slides around them.
           world.forObstaclesNear(c.pos.z, (o) => {
-            // The skating map is thick with trees: it weaves round those without tripping.
-            if (o.kind === 'drift' || c.stumble > 0 || (isSkating() && o.kind === 'tree')) return;
+            // The skating map is thick with scenery: out there it only trips on cones and snowmen.
+            if (o.kind === 'drift' || c.stumble > 0 || (isSkating() && o.kind !== 'cone' && o.kind !== 'snowman')) return;
             const dx = Math.max(0, Math.abs(c.pos.x - o.x) - o.halfLen);
             if (Math.hypot(dx, c.pos.z - o.z) < o.r + 0.45 && c.trip()) cb.trip(c, o);
           });

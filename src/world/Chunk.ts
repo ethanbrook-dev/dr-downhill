@@ -17,7 +17,7 @@ import {
 } from './terrain';
 import { geos, mats } from './props';
 
-export type ObstacleKind = 'tree' | 'rock' | 'snowman' | 'log' | 'drift' | 'cone';
+export type ObstacleKind = 'tree' | 'rock' | 'snowman' | 'log' | 'drift' | 'cone' | 'cactus' | 'weird';
 export type PickupKind = 'coin' | 'medkit' | 'syringe' | 'nitro';
 
 export interface Obstacle {
@@ -174,7 +174,7 @@ export class Chunk {
     return m;
   }
 
-  private addObstacle(kind: ObstacleKind, x: number, z: number, scale: number, rng: () => number, shadow = true): void {
+  private addObstacle(kind: Exclude<ObstacleKind, 'cactus' | 'weird'>, x: number, z: number, scale: number, rng: () => number, shadow = true): void {
     const y = rawHeight(x, z);
     let geo: THREE.BufferGeometry;
     let r = 1;

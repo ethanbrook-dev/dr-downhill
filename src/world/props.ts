@@ -237,6 +237,105 @@ function nitro(): THREE.BufferGeometry {
   ]);
 }
 
+/** A saguaro that has clearly taken a wrong turn: frosted, with a brave pink flower. */
+function cactus(): THREE.BufferGeometry {
+  const green = 0x2f9e54;
+  const snow = 0xf4f9ff;
+  const parts = [
+    part(new THREE.CylinderGeometry(0.5, 0.55, 4, 8), green, { p: [0, 2, 0] }),
+    part(new THREE.SphereGeometry(0.5, 8, 6), snow, { p: [0, 4, 0], s: [1.05, 0.8, 1.05] }),
+    part(new THREE.IcosahedronGeometry(0.22, 0), 0xff4fa3, { p: [0, 4.5, 0] }),
+  ];
+  for (const [side, y] of [[-1, 1.7], [1, 2.4]]) {
+    parts.push(
+      part(new THREE.CylinderGeometry(0.3, 0.3, 1.1, 7), green, { p: [side * 0.85, y, 0], r: [0, 0, Math.PI / 2] }),
+      part(new THREE.CylinderGeometry(0.3, 0.3, 1.5, 7), green, { p: [side * 1.35, y + 0.65, 0] }),
+      part(new THREE.SphereGeometry(0.3, 7, 5), snow, { p: [side * 1.35, y + 1.4, 0] }),
+    );
+  }
+  return merge(parts);
+}
+
+function mushroom(): THREE.BufferGeometry {
+  const parts = [
+    part(new THREE.CylinderGeometry(0.55, 0.75, 2.6, 8), 0xfff0d6, { p: [0, 1.3, 0] }),
+    part(new THREE.SphereGeometry(2, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2), 0xe8323c, { p: [0, 2.5, 0], s: [1, 0.85, 1] }),
+  ];
+  for (let i = 0; i < 7; i++) {
+    const a = i * 2.4;
+    const up = 0.35 + (i % 3) * 0.3;
+    const r = Math.cos(up) * 1.95;
+    parts.push(part(new THREE.IcosahedronGeometry(0.26, 0), 0xffffff, { p: [Math.cos(a) * r, 2.5 + Math.sin(up) * 1.68, Math.sin(a) * r] }));
+  }
+  return merge(parts);
+}
+
+function candyCane(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < 9; i++) {
+    parts.push(part(new THREE.CylinderGeometry(0.3, 0.3, 0.5, 8), i % 2 ? 0xffffff : 0xe8202f, { p: [0, 0.25 + i * 0.5, 0] }));
+  }
+  for (let i = 0; i <= 6; i++) {
+    const a = Math.PI - (i / 6) * Math.PI;
+    parts.push(part(new THREE.IcosahedronGeometry(0.33, 1), i % 2 ? 0xffffff : 0xe8202f, { p: [0.8 + Math.cos(a) * 0.8, 4.5 + Math.sin(a) * 0.8, 0] }));
+  }
+  return merge(parts);
+}
+
+/** Pink flamingo, very far from home. */
+function flamingo(): THREE.BufferGeometry {
+  const pink = 0xff6fae;
+  return merge([
+    part(new THREE.CylinderGeometry(0.05, 0.05, 1.5, 5), 0xff9a5a, { p: [0, 0.75, 0] }),
+    part(new THREE.SphereGeometry(0.55, 10, 8), pink, { p: [0, 1.8, 0], s: [0.8, 0.8, 1.3] }),
+    part(new THREE.CylinderGeometry(0.1, 0.12, 1.2, 6), pink, { p: [0, 2.5, -0.6], r: [-0.4, 0, 0] }),
+    part(new THREE.SphereGeometry(0.22, 8, 6), pink, { p: [0, 3.1, -0.85] }),
+    part(new THREE.ConeGeometry(0.1, 0.45, 6), 0x22252d, { p: [0, 3.0, -1.18], r: [-2.1, 0, 0] }),
+  ]);
+}
+
+/** Enormous rubber duck. Unit size is about 2 m; scale it up. */
+function duck(): THREE.BufferGeometry {
+  const yellow = 0xffd21f;
+  return merge([
+    part(new THREE.SphereGeometry(1, 16, 12), yellow, { p: [0, 0.75, 0], s: [1, 0.8, 1.25] }),
+    part(new THREE.SphereGeometry(0.62, 14, 10), yellow, { p: [0, 1.85, -0.55] }),
+    part(new THREE.ConeGeometry(0.3, 0.55, 8), 0xff7a1a, { p: [0, 1.75, -1.25], r: [-Math.PI / 2, 0, 0] }),
+    part(new THREE.IcosahedronGeometry(0.09, 1), 0x111111, { p: [-0.27, 2.05, -1.06] }),
+    part(new THREE.IcosahedronGeometry(0.09, 1), 0x111111, { p: [0.27, 2.05, -1.06] }),
+    part(new THREE.ConeGeometry(0.4, 0.8, 8), yellow, { p: [0, 1.2, 1.25], r: [0.9, 0, 0] }),
+  ]);
+}
+
+function ufo(): THREE.BufferGeometry {
+  const parts = [
+    part(new THREE.SphereGeometry(8, 20, 10), 0x8b95a8, { s: [1, 0.22, 1] }),
+    part(new THREE.SphereGeometry(3.4, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), 0x6ff5ff, { p: [0, 1.2, 0] }),
+  ];
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2;
+    parts.push(part(new THREE.IcosahedronGeometry(0.55, 0), i % 2 ? 0xff3da5 : 0xffe14a, { p: [Math.cos(a) * 7.4, -0.4, Math.sin(a) * 7.4] }));
+  }
+  return merge(parts);
+}
+
+/** Pink frosted donut standing upright, big enough to skate through. */
+function donut(): THREE.BufferGeometry {
+  const R = 12.5;
+  const parts = [part(new THREE.TorusGeometry(R, 1.6, 10, 40), 0xd9a05b)];
+  // Frosted and sprinkled on both faces, so it looks right whichever way you come.
+  for (const face of [-1, 1]) {
+    parts.push(part(new THREE.TorusGeometry(R, 1.35, 10, 40), 0xff7ac0, { p: [0, 0, face * 0.5] }));
+    for (let i = 0; i < 36; i++) {
+      const a = (i / 36) * Math.PI * 2;
+      const r = R + ((i % 3) - 1) * 0.6;
+      const color = [0xffffff, 0xffe14a, 0x3a7bff, 0x33d17a][i % 4];
+      parts.push(part(new THREE.BoxGeometry(0.8, 0.22, 0.22), color, { p: [Math.cos(a) * r, Math.sin(a) * r, face * 1.86], r: [0, 0, i] }));
+    }
+  }
+  return merge(parts);
+}
+
 function mountain(seed: number): THREE.BufferGeometry {
   const g = part(new THREE.ConeGeometry(1, 1, 9, 3), 0x8ea7c9);
   const pos = g.attributes.position;
@@ -271,6 +370,13 @@ export const geos = {
   syringe: syringe(),
   cone: cone(),
   nitro: nitro(),
+  cactus: cactus(),
+  mushroom: mushroom(),
+  candyCane: candyCane(),
+  flamingo: flamingo(),
+  duck: duck(),
+  ufo: ufo(),
+  donut: donut(),
   mountains: [mountain(1), mountain(2), mountain(3)],
 };
 
