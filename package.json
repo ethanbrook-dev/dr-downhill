@@ -2,7 +2,7 @@
   "name": "dr-downhill",
   "private": true,
   "version": "1.0.0",
-  "description": "A 3D downhill skiing survival game: a doctor flees down an endless mountain while clowns give chase.",
+  "description": "A 3D survival chase game: a doctor skis down an endless mountain or ice skates a frozen trail network while clowns give chase.",
   "type": "module",
   "scripts": {
     "dev": "vite",
