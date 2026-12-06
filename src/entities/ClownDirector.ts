@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clamp } from '../core/math';
-import { PATH_HALF, featureAt, pathX } from '../world/terrain';
-import type { World } from '../world/World';
+import { PATH_HALF, featureAt, isSkating, pathX } from '../world/terrain';
+import type { Level } from '../world/World';
 import type { Obstacle } from '../world/Chunk';
 import { CATCH_RADIUS, Clown, HAZARD_RADIUS, type ClownRole } from './Clown';
 import { PLAYER_RADIUS, type Player } from './Player';
@@ -50,6 +50,7 @@ export class ClownDirector {
     this.walkerTimer = 2.5;
     this.skierTimer = 9;
     const z = player.pos.z + 45;
+    this.chaser.model.setSkating(isSkating());
     this.chaser.spawn(pathX(z), z, 0, cruise * 0.8);
   }
 
@@ -84,7 +85,7 @@ export class ClownDirector {
   }
 
   /** A spawn point is fair if it avoids jumps, static obstacles and other clowns. */
-  private spawnOk(x: number, z: number, world: World): boolean {
+  private spawnOk(x: number, z: number, world: Level): boolean {
     const f = featureAt(z);
     if (f && z < f.rampZ + 15 && z > f.gapEnd - 10 && Math.abs(x - f.rampX) < f.gapHalfW + 6) return false;
     for (const c of this.clowns) {
@@ -98,7 +99,7 @@ export class ClownDirector {
   }
 
   /** Called once per frame: spawns hazard clowns ahead of the doctor. Returns what spawned. */
-  updateSpawning(dt: number, elapsed: number, player: Player, world: World): 'walker' | 'crossing' | 'cruiser' | null {
+  updateSpawning(dt: number, elapsed: number, player: Player, world: Level): 'walker' | 'crossing' | 'cruiser' | null {
     this.walkerTimer -= dt;
     this.skierTimer -= dt;
     const pz = player.pos.z;
@@ -139,18 +140,21 @@ export class ClownDirector {
   /**
    * Physics step for all clowns. Returns the chaser if it caught the doctor.
    */
-  step(dt: number, player: Player, world: World, cruise: number, crashes: number, cb: ClownCallbacks): Clown | null {
+  step(dt: number, player: Player, world: Level, cruise: number, crashes: number, cb: ClownCallbacks): Clown | null {
     if (crashes >= 3) this.rage = Math.min(1, this.rage + dt / RAGE_RAMP_SECONDS);
     let caught: Clown | null = null;
 
     for (const c of this.clowns) {
       if (!c.active) continue;
       if (c.role === 'chaser') {
-        c.stepChaser(dt, player, cruise, { crashes, rage: this.rage });
+        const state = { crashes, rage: this.rage };
+        if (isSkating()) c.stepRinkChaser(dt, player, cruise, state);
+        else c.stepChaser(dt, player, cruise, state);
         if (c.stumble <= 0) {
           // Occasionally trips over things on the piste; otherwise slides around them.
           world.forObstaclesNear(c.pos.z, (o) => {
-            if (o.kind === 'drift' || c.stumble > 0) return;
+            // The skating map is thick with scenery: out there it only trips on cones and snowmen.
+            if (o.kind === 'drift' || c.stumble > 0 || (isSkating() && o.kind !== 'cone' && o.kind !== 'snowman')) return;
             const dx = Math.max(0, Math.abs(c.pos.x - o.x) - o.halfLen);
             if (Math.hypot(dx, c.pos.z - o.z) < o.r + 0.45 && c.trip()) cb.trip(c, o);
           });
@@ -158,7 +162,9 @@ export class ClownDirector {
         }
         // The grab: only once the doctor is back on his feet with a moment's grace after any crash.
         const grace = player.crashed || player.invuln > CATCH_GRACE;
-        if (c.stumble <= 0 && !grace && c.distanceTo(player) < CATCH_RADIUS && Math.abs(c.pos.y - player.pos.y) < 1.8) {
+        // On the rink you can turn straight back past it, so a calm clown never grabs.
+        const calm = isSkating() && crashes < 3;
+        if (c.stumble <= 0 && !grace && !calm &&c.distanceTo(player) < CATCH_RADIUS && Math.abs(c.pos.y - player.pos.y) < 1.8) {
           caught = c;
         }
         continue;
@@ -181,7 +187,7 @@ export class ClownDirector {
   }
 
   /** Hazard clowns slide around trees and rocks instead of walking through them. */
-  private slideAroundObstacles(c: Clown, world: World): void {
+  private slideAroundObstacles(c: Clown, world: Level): void {
     world.forObstaclesNear(c.pos.z, (o) => {
       if (o.kind === 'drift') return;
       const dx = c.pos.x - o.x;
@@ -208,5 +214,14 @@ export class ClownDirector {
     t.nearest = ch.active ? ch.distanceTo(player) : Infinity;
     t.side = clamp((ch.pos.x - player.pos.x) / 12, -1, 1);
     t.behind = ch.pos.z > player.pos.z;
+    if (isSkating()) {
+      // The doctor can face any way on the rink, so measure relative to him.
+      const dx = ch.pos.x - player.pos.x;
+      const dz = ch.pos.z - player.pos.z;
+      const sin = Math.sin(player.heading);
+      const cos = Math.cos(player.heading);
+      t.side = clamp((dx * cos + dz * sin) / 12, -1, 1);
+      t.behind = dx * sin - dz * cos < 0;
+    }
   }
 }

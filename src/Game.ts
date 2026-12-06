@@ -4,15 +4,16 @@ import { CameraRig, type CamFocus, type CamMode } from './core/CameraRig';
 import { Input } from './core/Input';
 import { loadBest, saveBest } from './core/storage';
 import { Sfx } from './audio/Sfx';
-import { Player, PLAYER_RADIUS, START_Z } from './entities/Player';
+import { NITRO_SECONDS, Player, PLAYER_RADIUS, START_Z } from './entities/Player';
 import { Clown } from './entities/Clown';
 import { ClownDirector } from './entities/ClownDirector';
 import { CookieDirector, type Cookie } from './entities/CookieDirector';
 import { Particles, SnowFall, SpeedLines } from './fx/Particles';
 import { Hud } from './ui/Hud';
-import { Mountains, Sky, World } from './world/World';
+import { Mountains, Sky, World, type Level } from './world/World';
+import { Rink, surfaceAt } from './world/rink';
 import type { Obstacle } from './world/Chunk';
-import { featureAt, groundHeight } from './world/terrain';
+import { featureAt, groundHeight, setTerrainMode, type GameMode } from './world/terrain';
 
 type State = 'title' | 'playing' | 'paused' | 'dying' | 'over';
 
@@ -41,6 +42,10 @@ export class Game {
   private readonly rig: CameraRig;
   private readonly sun: THREE.DirectionalLight;
   private readonly world: World;
+  private readonly rink: Rink;
+  private mode: GameMode = 'ski';
+  /** Skating: was the doctor on ice last time we looked? */
+  private onIce = true;
   private readonly sky: Sky;
   private readonly mountains = new Mountains();
   private readonly player = new Player();
@@ -102,6 +107,7 @@ export class Game {
     this.sky = new Sky(SUN_OFFSET);
     this.scene.add(this.sky.mesh, this.mountains.group);
     this.world = new World(this.scene);
+    this.rink = new Rink(this.scene);
     this.director = new ClownDirector(this.scene);
     this.cookies = new CookieDirector(this.scene);
     this.scene.add(this.player.model.root, this.titleClown.model.root, this.particles.points, this.snow.points);
@@ -109,6 +115,7 @@ export class Game {
 
     this.hud = new Hud(uiRoot, this.input, {
       start: () => this.startRun(),
+      selectMode: (mode) => this.selectMode(mode),
       resume: () => this.setPaused(false),
       restart: () => this.startRun(),
       menu: () => this.toMenu(),
@@ -124,6 +131,8 @@ export class Game {
       if ((e.code === 'Enter' || e.code === 'Space') && (this.state === 'title' || (this.state === 'over' && this.dyingTime > 3.2))) {
         this.startRun();
       }
+      if (e.code === 'ArrowLeft' || e.code === 'KeyA') this.selectMode('ski');
+      if (e.code === 'ArrowRight' || e.code === 'KeyD') this.selectMode('skate');
     });
     window.addEventListener('resize', () => this.resize());
     document.addEventListener('visibilitychange', () => {
@@ -150,8 +159,31 @@ export class Game {
   // State transitions
   // -------------------------------------------------------------------------
 
+  private get skating(): boolean {
+    return this.mode === 'skate';
+  }
+
+  private get level(): Level {
+    return this.skating ? this.rink : this.world;
+  }
+
+  /** Title screen only: swap the map and gear behind the menu. */
+  private selectMode(mode: GameMode): void {
+    if (this.state !== 'title' || mode === this.mode) return;
+    this.mode = mode;
+    this.sfx.unlock();
+    this.sfx.click();
+    this.toMenu();
+  }
+
   private resetRun(): void {
-    this.world.reset();
+    // Must come first: everything below samples the terrain.
+    setTerrainMode(this.mode);
+    this.world.setVisible(!this.skating);
+    this.rink.setVisible(this.skating);
+    this.titleClown.model.setSkating(this.skating);
+    this.level.reset();
+    this.hud.setMode(this.mode);
     this.player.reset();
     this.elapsed = this.distance = this.bonus = this.coins = this.dyingTime = this.crashes = 0;
     this.director.reset(this.player, this.cruise);
@@ -162,6 +194,7 @@ export class Game {
     this.nextMilestone = 500;
     this.catcher = null;
     this.input.clearJump();
+    this.onIce = true;
   }
 
   private toMenu(): void {
@@ -184,7 +217,7 @@ export class Game {
     if (!fromTitle) this.rig.snap(this.focus());
     this.state = 'playing';
     this.hud.showScreen(null);
-    this.hud.popup('GO, DOC, GO!', '#ffc928', true);
+    this.hud.popup(this.skating ? 'SKATE, DOC, SKATE!' : 'GO, DOC, GO!', '#ffc928', true);
     this.sfx.setMusic(true);
     this.sfx.tempo = 150;
   }
@@ -244,8 +277,9 @@ export class Game {
   // Simulation
   // -------------------------------------------------------------------------
 
-  /** Downhill cruising speed (m/s) ramps up over the run. */
+  /** Cruising speed (m/s) ramps up over the run. */
   private get cruise(): number {
+    if (this.skating) return 30 + 18 * (1 - Math.exp(-this.elapsed / 90));
     return 30 + 32 * (1 - Math.exp(-this.elapsed / 110));
   }
 
@@ -274,19 +308,20 @@ export class Game {
         break;
     }
 
-    this.world.update(p.pos.z, dt, this.time);
+    this.level.update(p.pos.z, dt, this.time);
     this.particles.update(dt);
     this.rig.update(dt, camMode, this.focus());
     const cam = this.rig.camera;
     this.snow.update(dt, cam.position);
     const speedN = this.speedN;
-    this.speedLines.update(dt, this.state === 'playing' ? clamp((speedN - 0.55) * 2.2, 0, 1) + (p.boost > 0 ? 0.5 : 0) : 0, p.actualSpeed);
+    this.speedLines.update(dt, this.state === 'playing' ? clamp((speedN - 0.55) * 2.2, 0, 1) + (p.boost > 0 || p.nitro > 0 ? 0.5 : 0) : 0, p.actualSpeed);
     this.sky.update(cam);
     this.mountains.update(cam);
     this.particles.setScale(this.renderer.domElement.height, cam.fov);
 
     // Keep the shadow frustum centred just ahead of the doctor.
-    this.sun.target.position.set(p.pos.x, p.pos.y - 6, p.pos.z - 22);
+    if (this.skating) this.sun.target.position.set(p.pos.x + Math.sin(p.heading) * 18, 0, p.pos.z - Math.cos(p.heading) * 18);
+    else this.sun.target.position.set(p.pos.x, p.pos.y - 6, p.pos.z - 22);
     this.sun.position.copy(this.sun.target.position).add(SUN_OFFSET);
 
     this.sfx.update(this.state === 'playing' ? speedN : 0, Math.abs(p.steer) * speedN + p.drift * 0.05, !p.grounded);
@@ -300,6 +335,7 @@ export class Game {
       enraged: this.crashes >= 3,
       speedKmh: p.actualSpeed * 3.6,
       boost: p.boost,
+      nitro: p.nitro,
       clownDistance: this.state === 'playing' ? t.nearest : Infinity,
       clownSide: t.side,
       clownBehind: t.behind,
@@ -307,7 +343,7 @@ export class Game {
   }
 
   private get speedN(): number {
-    return clamp(this.player.actualSpeed / 70, 0, 1);
+    return clamp(this.player.actualSpeed / (this.skating ? 80 : 70), 0, 1);
   }
 
   private focus(): CamFocus {
@@ -317,8 +353,9 @@ export class Game {
       heading: p.heading,
       steer: p.steer,
       speedN: this.speedN,
-      boost: p.boost > 0,
+      boost: p.boost > 0 || p.nitro > 0,
       airborne: !p.grounded,
+      rink: this.skating,
     };
   }
 
@@ -360,31 +397,35 @@ export class Game {
       this.checkObstacles();
       this.checkPickups();
       if (p.inGap()) this.fellInGap();
+      if (this.skating) this.checkIce();
 
-      const caught = this.director.step(h, p, this.world, cruise, this.crashes, {
+      const caught = this.director.step(h, p, this.level, cruise, this.crashes, {
         trip: (c, o) => this.onClownTrip(c, o),
         hazardHit: (c) => this.onHazardHit(c),
       });
-      this.cookies.step(h, p, cruise, this.world, { hit: (c) => this.onCookieHit(c) });
+      this.cookies.step(h, p, cruise, this.level, { hit: (c) => this.onCookieHit(c) });
       if (caught) {
         this.beginCaught(caught);
         return;
       }
     }
 
-    this.distance = Math.max(this.distance, START_Z - p.pos.z);
+    // Laps of the rink count: distance is how far you skated, not how far downhill.
+    if (this.skating) this.distance += p.actualSpeed * dt;
+    else this.distance = Math.max(this.distance, START_Z - p.pos.z);
     if (this.distance >= this.nextMilestone) {
       this.hud.popup(`${this.nextMilestone} m!`, '#9fe8ff');
       this.nextMilestone += 500;
     }
 
-    const spawned = this.director.updateSpawning(dt, this.elapsed, p, this.world);
+    // Hazard clowns and cookie boulders only roam the mountain.
+    const spawned = this.skating ? null : this.director.updateSpawning(dt, this.elapsed, p, this.world);
     if (spawned === 'crossing') {
       this.sfx.honk(1.35);
       this.hud.popup('CLOWN CROSSING!', '#ff5ad1');
     }
 
-    const rolled = this.cookies.updateSpawning(dt, this.elapsed, p, cruise, this.world);
+    const rolled = this.skating ? null : this.cookies.updateSpawning(dt, this.elapsed, p, cruise, this.world);
     if (rolled === 'behind') {
       this.sfx.rumble();
       this.hud.popup('COOKIE BOULDER BEHIND!', '#ffb04a', true);
@@ -422,7 +463,7 @@ export class Game {
 
   private checkObstacles(): void {
     const p = this.player;
-    this.world.forObstaclesNear(p.pos.z, (o) => {
+    this.level.forObstaclesNear(p.pos.z, (o) => {
       if (o.struck || o.cooldown > 0) return;
       const dx = Math.max(0, Math.abs(p.pos.x - o.x) - o.halfLen);
       const dz = p.pos.z - o.z;
@@ -454,7 +495,7 @@ export class Game {
       o.struck = true;
       o.shake = 1;
       if (o.kind === 'snowman') this.smash(o);
-      const debris = o.kind === 'tree' ? [SNOW, LEAF, BARK] : o.kind === 'rock' ? [SNOW, ROCK] : [SNOW, BARK];
+      const debris = o.kind === 'tree' ? [SNOW, LEAF, BARK] : o.kind === 'rock' ? [SNOW, ROCK] : o.kind === 'cone' ? [SNOW, RAGE_HOT] : o.kind === 'cactus' ? [SNOW, LEAF] : o.kind === 'weird' ? CONFETTI : [SNOW, BARK];
       this.particles.burst(at, 60, 10, debris, 0.5, 1.1);
       this.registerCrash(OUCH[Math.floor(Math.random() * OUCH.length)]);
     });
@@ -554,7 +595,7 @@ export class Game {
 
   private checkPickups(): void {
     const p = this.player;
-    this.world.forPickupsNear(p.pos.z, (k) => {
+    this.level.forPickupsNear(p.pos.z, (k) => {
       if (Math.hypot(p.pos.x - k.x, p.pos.z - k.z) > 1.9 || Math.abs(p.pos.y + 1 - k.y) > 2.4) return;
       k.taken = true;
       k.mesh.visible = false;
@@ -580,6 +621,14 @@ export class Game {
           }
           this.particles.burst(at, 40, 6, [HEAL, SNOW], 0.4, 0.8, 1);
           break;
+        case 'nitro':
+          p.nitro = NITRO_SECONDS;
+          p.speed += 10;
+          this.sfx.powerup();
+          this.rig.shake(0.35);
+          this.hud.popup('NITRO!', '#ffb02e', true);
+          this.particles.burst(at, 40, 8, [RAGE_HOT, GOLD], 0.4, 0.8, 1);
+          break;
         case 'syringe':
           p.boost = 5;
           p.speed += 12;
@@ -604,6 +653,19 @@ export class Game {
     this.particles.burst(this.tmp.copy(p.pos).setY(p.pos.y + 1), 60, 9, [SNOW, SNOW_BLUE], 0.6, 1);
     if (counted) this.registerCrash('CREVASSE!');
     else this.hud.popup('CREVASSE!', '#9fe8ff', true);
+  }
+
+  /** The trails have no fence: skate off the ice and you fall. */
+  private checkIce(): void {
+    const p = this.player;
+    if (!p.grounded || p.crashed) return;
+    const ice = surfaceAt(p.pos.x, p.pos.z) !== 'snow';
+    const fell = this.onIce && !ice;
+    this.onIce = ice;
+    // Knocked back the way you came; no count while still recovering from a hit.
+    if (!fell || !p.crash(p.pos.x + p.vx * 0.1, p.pos.z + p.vz * 0.1)) return;
+    this.particles.burst(this.tmp.copy(p.pos).setY(p.pos.y + 0.5), 60, 9, [SNOW, SNOW_BLUE], 0.6, 1);
+    this.registerCrash('WIPEOUT!');
   }
 
   private onClownTrip(c: Clown, o: Obstacle): void {

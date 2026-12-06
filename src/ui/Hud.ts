@@ -1,4 +1,5 @@
 import type { Input } from '../core/Input';
+import type { GameMode } from '../world/terrain';
 
 export type Screen = 'title' | 'pause' | 'gameover' | null;
 
@@ -10,6 +11,7 @@ export interface HudState {
   enraged: boolean;
   speedKmh: number;
   boost: number;
+  nitro: number;
   clownDistance: number;
   clownSide: number;
   clownBehind: boolean;
@@ -27,6 +29,7 @@ export interface GameOverInfo {
 
 export interface HudHandlers {
   start: () => void;
+  selectMode: (mode: GameMode) => void;
   resume: () => void;
   restart: () => void;
   menu: () => void;
@@ -63,6 +66,7 @@ export class Hud {
           <div class="label" id="crashLabel">CRASHES: 0 / 3</div>
           <div class="pips"><span class="pip"></span><span class="pip"></span><span class="pip"></span></div>
           <div class="boost-tag hidden" id="boost">ADRENALINE!</div>
+          <div class="boost-tag nitro hidden" id="nitro">NITRO!</div>
         </div>
         <div class="clown-meter hidden" id="meter">
           <div class="clown-ico">🤡</div>
@@ -93,13 +97,17 @@ export class Hud {
         <div class="logo">
           <div class="logo-dr">DR.</div>
           <div class="logo-main"><span>D</span><span>O</span><span>W</span><span>N</span><span>H</span><span>I</span><span>L</span><span>L</span></div>
-          <div class="tagline">The clowns are coming. Ski for your life!</div>
+          <div class="tagline" id="tagline">The clowns are coming. Ski for your life!</div>
+        </div>
+        <div class="modes">
+          <button class="mode-btn" id="skiBtn">⛷️ SKI</button>
+          <button class="mode-btn" id="skateBtn">⛸️ ICE SKATE</button>
         </div>
         <button class="btn primary" id="startBtn">START</button>
         <div class="best">BEST: <span id="bestTitle">0</span></div>
         <div class="help">
           <div><kbd>←</kbd><kbd>→</kbd> / <kbd>A</kbd><kbd>D</kbd> steer</div>
-          <div><kbd>Space</kbd> jump · <kbd>↓</kbd> tuck for speed</div>
+          <div><kbd>Space</kbd> jump · <kbd>↓</kbd> <span id="tuckHelp">tuck for speed</span></div>
           <div><kbd>C</kbd> look back · <kbd>Esc</kbd> pause · <kbd>M</kbd> mute</div>
         </div>
       </div>
@@ -132,6 +140,7 @@ export class Hud {
     for (const id of [
       'score', 'dist', 'coins', 'crashBox', 'crashLabel', 'flash', 'boost', 'meter', 'meterLabel', 'meterFill', 'arrow', 'speed',
       'popups', 'danger', 'boostfx', 'muteBtn', 'bestTitle', 'touch',
+      'nitro', 'tagline', 'tuckHelp', 'skiBtn', 'skateBtn', 'restartBtn',
     ]) {
       this.els[id] = $(root, `#${id}`);
     }
@@ -143,6 +152,8 @@ export class Hud {
       });
     };
     click('startBtn', handlers.start);
+    click('skiBtn', () => handlers.selectMode('ski'));
+    click('skateBtn', () => handlers.selectMode('skate'));
     click('resumeBtn', handlers.resume);
     click('restartBtn', handlers.restart);
     click('restartBtn2', handlers.restart);
@@ -156,6 +167,15 @@ export class Hud {
     });
     const coarse = window.matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
     this.els.touch.classList.toggle('hidden', !coarse);
+  }
+
+  setMode(mode: GameMode): void {
+    const skate = mode === 'skate';
+    this.els.skiBtn.classList.toggle('on', !skate);
+    this.els.skateBtn.classList.toggle('on', skate);
+    this.set('tagline', `The clowns are coming. ${skate ? 'Skate' : 'Ski'} for your life!`);
+    this.set('tuckHelp', skate ? 'push for speed · grab NITRO!' : 'tuck for speed');
+    this.set('restartBtn', skate ? 'SKATE AGAIN' : 'SKI AGAIN');
   }
 
   setMuted(muted: boolean): void {
@@ -200,7 +220,8 @@ export class Hud {
       this.els.meter.classList.toggle('pulse', d < 18);
     }
     this.els.danger.style.opacity = String(Math.max(0, 1 - d / 22) * 0.9);
-    this.els.boostfx.style.opacity = s.boost > 0 ? '1' : '0';
+    this.els.nitro.classList.toggle('hidden', s.nitro <= 0);
+    this.els.boostfx.style.opacity = s.boost > 0 || s.nitro > 0 ? '1' : '0';
 
     const arrow = this.els.arrow;
     const showArrow = d < 40;

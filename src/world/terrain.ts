@@ -14,13 +14,26 @@ export const CHUNK_HALF_W = 190;
 export const CELL_X = 5;
 export const CELL_Z = 2.5;
 
+export type GameMode = 'ski' | 'skate';
+let mode: GameMode = 'ski';
+
+/** Skate mode flattens the whole mountain: no slope, no meander, no jumps. */
+export function setTerrainMode(next: GameMode): void {
+  mode = next;
+  featureCache.clear();
+}
+
+export const isSkating = (): boolean => mode === 'skate';
+
 /** Centre line of the skiable valley; it meanders left and right. */
 export function pathX(z: number): number {
+  if (mode === 'skate') return 0;
   return 48 * Math.sin(z * 0.0019) + 20 * Math.sin(z * 0.0051 + 1.3);
 }
 
 /** Height of the snow without jump gaps or ramps. */
 export function rawHeight(x: number, z: number): number {
+  if (mode === 'skate') return 0;
   const d = Math.abs(x - pathX(z));
   const e = Math.max(0, d - PATH_HALF);
   const bank = 50 * (1 - Math.exp((-e * e) / 3000)) + e * 0.18;
@@ -56,7 +69,7 @@ const GAP_DEPTH = 10;
 const featureCache = new Map<number, JumpFeature | null>();
 
 export function featureForSegment(k: number): JumpFeature | null {
-  if (k < 2) return null;
+  if (mode === 'skate' || k < 2) return null;
   const cached = featureCache.get(k);
   if (cached !== undefined) return cached;
 

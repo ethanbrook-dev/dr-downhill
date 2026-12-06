@@ -39,6 +39,12 @@ export class DoctorModel {
   private readonly skiL: THREE.Group;
   private readonly skiR: THREE.Group;
   private readonly skis: THREE.Group;
+  private readonly skates: THREE.Group;
+  private readonly skateL: THREE.Group;
+  private readonly skateR: THREE.Group;
+  private readonly legs: THREE.Group[] = [];
+  private skating = false;
+  private stride = 0;
   private time = 0;
   private lean = 0;
   private squash = 0;
@@ -48,10 +54,18 @@ export class DoctorModel {
     this.skiL = this.buildSki(-0.17);
     this.skiR = this.buildSki(0.17);
 
+    this.skates = pivot(this.root);
+    this.skates.visible = false;
+    this.skateL = this.buildSkate(-0.17);
+    this.skateR = this.buildSkate(0.17);
+
     this.rig = pivot(this.root);
     for (const x of [-0.13, 0.13]) {
-      add(this.rig, new THREE.CylinderGeometry(0.085, 0.08, 0.4, 7), toon(PANTS), x, 0.365, -0.06).rotation.x = -0.315;
-      add(this.rig, new THREE.CylinderGeometry(0.11, 0.095, 0.42, 7), toon(PANTS), x, 0.735, -0.05).rotation.x = 0.36;
+      // Hip pivot so each leg can swing out for a skating push.
+      const leg = pivot(this.rig, 0, 0.92, 0);
+      add(leg, new THREE.CylinderGeometry(0.085, 0.08, 0.4, 7), toon(PANTS), x, -0.555, -0.06).rotation.x = -0.315;
+      add(leg, new THREE.CylinderGeometry(0.11, 0.095, 0.42, 7), toon(PANTS), x, -0.185, -0.05).rotation.x = 0.36;
+      this.legs.push(leg);
     }
 
     this.torso = pivot(this.rig, 0, 0.92, 0);
@@ -89,6 +103,23 @@ export class DoctorModel {
     add(g, new THREE.BoxGeometry(0.2, 0.24, 0.34), toon(BOOT), 0, 0.17, 0.02);
     add(g, new THREE.BoxGeometry(0.19, 0.08, 0.3), toon(SKI), 0, 0.3, 0.03);
     return g;
+  }
+
+  private buildSkate(x: number): THREE.Group {
+    const g = pivot(this.skates, x, 0, 0);
+    add(g, new THREE.BoxGeometry(0.035, 0.09, 0.56), toon(0xdfe6ee, { emissive: 0x333333 }), 0, 0.045, 0);
+    add(g, new THREE.BoxGeometry(0.19, 0.2, 0.36), toon(BOOT), 0, 0.19, 0.01);
+    add(g, new THREE.BoxGeometry(0.2, 0.06, 0.2), toon(SKI), 0, 0.31, 0.06);
+    return g;
+  }
+
+  /** Swap skis and poles for ice skates. */
+  setSkating(on: boolean): void {
+    this.skating = on;
+    this.skis.visible = !on;
+    this.skates.visible = on;
+    this.poleL.visible = this.poleR.visible = !on;
+    for (const leg of this.legs) leg.rotation.z = 0;
   }
 
   private buildHead(): void {
@@ -207,7 +238,22 @@ export class DoctorModel {
     this.skiR.rotation.y = damp(this.skiR.rotation.y, -air * (0.18 + Math.sin(t * 8) * 0.12), 8, dt);
     this.skis.rotation.x = damp(this.skis.rotation.x, air * 0.15, 6, dt);
     this.skis.rotation.z = this.lean * 0.4;
-    this.skis.visible = true;
+
+    if (!this.skating) return;
+    // Alternate pushes out to each side, arms swinging against the legs.
+    this.stride += dt * (3 + p.speedN * 6);
+    const gliding = p.airborne || p.caught || p.tumble > 0.1 ? 0 : Math.min(1, p.speedN * 4);
+    const swing = Math.sin(this.stride) * gliding;
+    [this.skateL, this.skateR].forEach((skate, i) => {
+      const side = i === 0 ? -1 : 1;
+      const push = Math.max(0, swing * side);
+      this.legs[i].rotation.z = side * push * 0.4;
+      skate.position.set(side * (0.17 + push * 0.34), push * 0.07, push * 0.18);
+      skate.rotation.y = -side * push * 0.5;
+    });
+    this.rig.rotation.z = this.lean + swing * 0.06;
+    this.armL.rotation.x += swing * 0.12;
+    this.armR.rotation.x -= swing * 0.12;
   }
 
   /** Brief landing squash. */

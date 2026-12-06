@@ -1,17 +1,30 @@
 import * as THREE from 'three';
 import { Chunk, type Obstacle, type Pickup } from './Chunk';
-import { CHUNK_LEN, resetFeatureCache } from './terrain';
+import { CHUNK_LEN, isSkating, resetFeatureCache } from './terrain';
 import { geos, mats } from './props';
+import { clamp } from '../core/math';
 
 const CHUNKS_BEHIND = 2;
 const CHUNKS_AHEAD = 6;
 
+/** What the game needs from a map: the endless slope and the rink both provide it. */
+export interface Level {
+  reset(): void;
+  update(playerZ: number, dt: number, time: number): void;
+  forObstaclesNear(z: number, fn: (o: Obstacle) => void): void;
+  forPickupsNear(z: number, fn: (p: Pickup) => void): void;
+}
+
 /** Endless terrain: a fixed pool of chunks recycled from behind to the front. */
-export class World {
+export class World implements Level {
   private readonly chunks: Chunk[] = [];
 
   constructor(scene: THREE.Scene) {
     for (let i = 0; i < CHUNKS_BEHIND + CHUNKS_AHEAD + 1; i++) this.chunks.push(new Chunk(scene));
+  }
+
+  setVisible(visible: boolean): void {
+    for (const c of this.chunks) c.mesh.visible = c.props.visible = visible;
   }
 
   reset(): void {
@@ -97,6 +110,7 @@ export class Sky {
 /** Ring of distant peaks that stay on the horizon as you descend. */
 export class Mountains {
   readonly group = new THREE.Group();
+  private readonly facing = new THREE.Vector3();
 
   constructor() {
     const count = 34;
@@ -113,6 +127,10 @@ export class Mountains {
   }
 
   update(camera: THREE.Camera): void {
-    this.group.position.set(camera.position.x, camera.position.y - 220, camera.position.z);
+    // On the slope the ground falls away ahead, so sink the peaks as the camera tilts
+    // down or their lower flanks fill the sky.
+    const tilt = clamp(-camera.getWorldDirection(this.facing).y * 2, 0, 1);
+    const drop = isSkating() ? 220 : 220 + tilt * 300;
+    this.group.position.set(camera.position.x, camera.position.y - drop, camera.position.z);
   }
 }

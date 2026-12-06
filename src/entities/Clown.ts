@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { clamp, damp, lerp, wrapAngle } from '../core/math';
 import { PATH_HALF, gapDepth, groundHeight, pathX } from '../world/terrain';
+import { keepInWorld } from '../world/rink';
 import { ClownModel, CLOWN_PALETTES, type ClownStyle } from './ClownModel';
 import type { Player } from './Player';
 
@@ -23,6 +24,11 @@ const CHASER_SLOW = 0.72;
 /** Pre-enrage, the chaser backs off to this when it gets closer than its leash. */
 const CHASER_BACKOFF = 0.6;
 const CHASER_NORMAL = 1.0;
+/** Rink chaser speed (fraction of cruise) for 0, 1 and 2 crashes, then enraged. */
+const RINK_CHASE = [0.62, 0.72, 0.82];
+const RINK_ENRAGED = 1.05;
+/** Distance the calm rink chaser hangs back at for 0, 1 and 2 crashes. */
+const RINK_LEASH = [22, 15, 9];
 /** Player invulnerability above this means he is still recovering from a crash. */
 const RECOVERY_INVULN = 0;
 
@@ -132,6 +138,41 @@ export class Clown {
     this.tripCooldown = Math.max(0, this.tripCooldown - dt);
     this.moveForward(dt, target, 2.5);
     this.phase += dt * 2;
+  }
+
+  /** Skating chaser: hops the boards and cuts through the woods, hanging back until enraged. */
+  stepRinkChaser(dt: number, player: Player, cruise: number, state: ChaserState): void {
+    const dist = this.distanceTo(player);
+    const lead = Math.min(0.5, dist / 60);
+    const dx = player.pos.x + player.vx * lead - this.pos.x;
+    const dz = player.pos.z + player.vz * lead - this.pos.z;
+    this.turnToward(Math.atan2(dx, -dz), 2.4, dt);
+
+    const enraged = state.crashes >= 3;
+    let target = cruise * (enraged ? lerp(RINK_CHASE[2], RINK_ENRAGED, state.rage) : RINK_CHASE[Math.min(state.crashes, 2)]);
+    if (this.surge > 0) target += 3;
+    this.surge = Math.max(0, this.surge - dt);
+    if (!enraged) {
+      // Eases off as it nears its leash distance, and waits there if the doctor turns back.
+      const hold = RINK_LEASH[Math.min(state.crashes, 2)];
+      if (dist < hold) target = Math.min(target, player.actualSpeed * 0.8) * clamp((dist - hold * 0.5) / (hold * 0.5), 0, 1);
+    }
+    // Left far behind out on the trails, it hustles to catch up.
+    if (dist > 50) target = Math.max(target, player.actualSpeed + Math.min(8, (dist - 50) * 0.3));
+    this.lunge = damp(this.lunge, enraged && dist < 7 ? 1 : 0, 5, dt);
+    target += this.lunge * 3;
+    // No cheap kills while the doctor is picking himself up.
+    if (player.crashed || player.invuln > RECOVERY_INVULN) target = Math.min(target, player.actualSpeed + 2);
+
+    this.tripCooldown = Math.max(0, this.tripCooldown - dt);
+    this.moveForward(dt, target, 2.5);
+    const wall = keepInWorld(this.pos, 1.5);
+    if (wall) {
+      // Round a mountain rather than grinding into it: take the side nearer the doctor.
+      const side = -wall.z * dx + wall.x * dz >= 0 ? 1 : -1;
+      this.heading += wrapAngle(Math.atan2(-wall.z * side, -wall.x * side) - this.heading);
+    }
+    this.phase += dt * (2 + this.speed * 0.4);
   }
 
   /** Walking and skiing hazard clowns. */

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { approach, clamp, damp } from '../core/math';
-import { PATH_HALF, groundHeight, pathX, rampSurface, rawHeight } from '../world/terrain';
+import { approach, clamp, damp, wrapAngle } from '../core/math';
+import { PATH_HALF, groundHeight, isSkating, pathX, rampSurface, rawHeight } from '../world/terrain';
+import { blockAtBoards, keepInWorld, surfaceAt, RINK_START_Z } from '../world/rink';
 import { DoctorModel } from './DoctorModel';
 
 export interface SteerInput {
@@ -14,6 +15,10 @@ const MAX_HEADING = 0.95;
 const JUMP_VELOCITY = 12;
 export const PLAYER_RADIUS = 0.55;
 export const START_Z = -6;
+/** Radians per second a skater can turn. */
+const SKATE_TURN = 2.4;
+export const NITRO_SECONDS = 3.5;
+const NITRO_SPEED = 1.65;
 
 export type LandingEvent = { airTime: number; impact: number };
 
@@ -35,6 +40,8 @@ export class Player {
   crashTime = 0;
   tumble = 0;
   boost = 0;
+  /** Seconds of rink nitro left: pure speed, no smashing. */
+  nitro = 0;
   airTime = 0;
   /** Lateral slip between where the skis point and where we travel. */
   drift = 0;
@@ -43,7 +50,8 @@ export class Player {
   private wasOnRamp = false;
 
   reset(): void {
-    this.pos.set(pathX(START_Z), 0, START_Z);
+    const z = isSkating() ? RINK_START_Z : START_Z;
+    this.pos.set(pathX(z), 0, z);
     this.pos.y = groundHeight(this.pos.x, this.pos.z);
     this.lastGround = this.pos.y;
     this.groundRate = 0;
@@ -52,8 +60,9 @@ export class Player {
     this.grounded = true;
     this.slowTime = 0;
     this.slowFactor = 1;
-    this.invuln = this.crashTime = this.tumble = this.boost = this.airTime = this.drift = 0;
+    this.invuln = this.crashTime = this.tumble = this.boost = this.nitro = this.airTime = this.drift = 0;
     this.wasOnRamp = false;
+    this.model.setSkating(isSkating());
     this.syncModel();
   }
 
@@ -73,6 +82,8 @@ export class Player {
     this.invuln = Math.max(0, this.invuln - dt);
     this.boost = Math.max(0, this.boost - dt);
     this.slowTime = Math.max(0, this.slowTime - dt);
+    this.nitro = Math.max(0, this.nitro - dt);
+    const skating = isSkating();
 
     const control = this.crashed ? 0 : 1;
     this.crashTime = Math.max(0, this.crashTime - dt);
@@ -81,20 +92,27 @@ export class Player {
 
     // Heading follows the stick quickly on snow, sluggishly in the air.
     const maxHeading = MAX_HEADING * (this.tuck ? 0.55 : 1);
-    this.heading = damp(this.heading, this.steer * maxHeading, this.grounded ? 6.5 : 1.8, dt);
+    // On the rink you can turn all the way round instead.
+    if (skating) this.heading += this.steer * SKATE_TURN * (this.grounded ? 1 : 0.35) * dt;
+    else this.heading = damp(this.heading, this.steer * maxHeading, this.grounded ? 6.5 : 1.8, dt);
 
     // Target speed: cruise, minus carving drag, plus tuck/boost.
-    const carveDrag = 1 - 0.32 * Math.pow(Math.abs(Math.sin(this.heading)), 1.4);
-    let target = cruise * carveDrag * (this.tuck ? 1.12 : 1) * (this.boost > 0 ? 1.4 : 1) * (this.slowTime > 0 ? this.slowFactor : 1);
+    const carveDrag = skating ? 1 - 0.12 * Math.abs(this.steer) : 1 - 0.32 * Math.pow(Math.abs(Math.sin(this.heading)), 1.4);
+    let target = cruise * carveDrag * (this.tuck ? 1.12 : 1) * (this.boost > 0 ? 1.4 : 1) * (this.slowTime > 0 ? this.slowFactor : 1) * (this.nitro > 0 ? NITRO_SPEED : 1);
     // Tumbling keeps you sliding downhill; well below target you power back up quickly.
     if (this.crashed) target = cruise * 0.35;
-    const accel = this.speed < target ? (this.speed < target * 0.7 ? 20 : 9) + cruise * 0.12 : 18;
+    // Off the ice you can only crawl through the snow.
+    const inSnow = skating && this.grounded && surfaceAt(this.pos.x, this.pos.z) === 'snow';
+    if (inSnow) target = Math.min(target, 9);
+    let accel = this.speed < target ? (this.speed < target * 0.7 ? 20 : 9) + cruise * 0.12 : 18;
+    if (this.nitro > 0) accel = 45;
+    if (inSnow && this.speed > target) accel = 70;
     if (this.grounded || this.crashed) this.speed = approach(this.speed, target, accel * dt);
 
     // Velocity lags heading slightly, which produces a drift/carve feel.
     const dvx = Math.sin(this.heading) * this.speed;
     const dvz = -Math.cos(this.heading) * this.speed;
-    const grip = this.crashed ? 2 : this.grounded ? 5.5 : 0.4;
+    const grip = this.crashed ? 2 : this.grounded ? (skating ? 3.5 : 5.5) : 0.4;
     this.vx = damp(this.vx, dvx, grip, dt);
     this.vz = damp(this.vz, dvz, grip, dt);
     this.drift = Math.abs(this.vx - dvx) + Math.abs(this.vz - dvz);
@@ -102,13 +120,20 @@ export class Player {
     // The valley walls push you back toward the piste.
     const off = this.pos.x - pathX(this.pos.z);
     const wall = Math.abs(off) - (PATH_HALF + 3);
-    if (wall > 0) {
+    if (!skating && wall > 0) {
       this.vx -= Math.sign(off) * wall * 4 * dt;
       this.speed *= 1 - Math.min(0.5, wall * 0.04) * dt;
     }
 
+    const prevX = this.pos.x;
+    const prevZ = this.pos.z;
     this.pos.x += this.vx * dt;
     this.pos.z += this.vz * dt;
+    if (skating) {
+      // Rink boards and the cliff edge: never a crash, they just turn you aside.
+      this.deflect(blockAtBoards(prevX, prevZ, this.pos));
+      this.deflect(keepInWorld(this.pos, PLAYER_RADIUS + 0.8));
+    }
 
     // Vertical: glue to the snow unless launched by a ramp, a gap, or a jump.
     const ground = groundHeight(this.pos.x, this.pos.z);
@@ -150,6 +175,23 @@ export class Player {
     return landing;
   }
 
+  /** Glide along a wall whose normal `n` points into it. */
+  private deflect(n: { x: number; z: number } | null): void {
+    if (!n) return;
+    const into = this.vx * n.x + this.vz * n.z;
+    if (into > 0) {
+      this.vx -= n.x * into * 1.3;
+      this.vz -= n.z * into * 1.3;
+    }
+    const fx = Math.sin(this.heading);
+    const fz = -Math.cos(this.heading);
+    if (fx * n.x + fz * n.z <= 0) return;
+    const side = fz * n.x - fx * n.z >= 0 ? 1 : -1;
+    const tx = -n.z * side - n.x * 0.3;
+    const tz = n.x * side - n.z * 0.3;
+    this.heading += wrapAngle(Math.atan2(tx, -tz) - this.heading);
+  }
+
   /** True if the doctor fell into a crevasse. */
   inGap(): boolean {
     return this.pos.y < rawHeight(this.pos.x, this.pos.z) - 3;
@@ -170,6 +212,11 @@ export class Player {
     // Knock sideways and keep sliding downhill, never back uphill into the clown.
     this.vx = (dx / d) * 8 + Math.sign(dx || 1) * 2;
     this.vz = Math.min(this.vz * 0.35, -3);
+    if (isSkating()) {
+      // No downhill on the rink: just get knocked straight away from the hit.
+      this.vx = (dx / d) * 9;
+      this.vz = (dz / d) * 9;
+    }
     this.vy = 7;
     this.grounded = false;
     this.airTime = 0;

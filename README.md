@@ -41,6 +41,15 @@ Works on phones too. On-screen buttons show up automatically on touch devices.
 
 ---
 
+## ⛸️ Ski or Skate
+
+Pick on the home menu (click, or <kbd>←</kbd> <kbd>→</kbd>).
+
+- **Ski:** the endless mountain.
+- **Ice skate:** a flat outdoor rink with gates onto a whole network of ice trails: round mountains, through a frozen cactus garden, past giant mushrooms and donut arches, and out to dead-end ponds with a giant rubber duck, a UFO and a king-size snowman. Steer all the way round, dodge cones and snowmen, and outskate the clown. Grab **NITRO** bottles for a burst of speed. Pickups respawn. The boards just turn you, but the trails have **no fence**: skate off the ice and you wipe out (that's a crash). One trail runs along a cliff, which you can't fall off. Mountains just turn you aside.
+
+---
+
 ## 🤡 The Three Strikes Rule
 
 Hitting a tree, rock, snowman or log counts as a **crash**. Every crash lets the clown close the gap.
