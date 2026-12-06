@@ -27,6 +27,8 @@ const CHASER_NORMAL = 1.0;
 /** Rink chaser speed (fraction of cruise) for 0, 1 and 2 crashes, then enraged. */
 const RINK_CHASE = [0.62, 0.72, 0.82];
 const RINK_ENRAGED = 1.05;
+/** Distance the calm rink chaser hangs back at for 0, 1 and 2 crashes. */
+const RINK_LEASH = [22, 15, 9];
 /** Player invulnerability above this means he is still recovering from a crash. */
 const RECOVERY_INVULN = 0;
 
@@ -138,7 +140,7 @@ export class Clown {
     this.phase += dt * 2;
   }
 
-  /** Rink chaser: no leash, it just cuts across the ice straight at the doctor. */
+  /** Rink chaser: cuts across the ice at the doctor, hanging back until enraged. */
   stepRinkChaser(dt: number, player: Player, cruise: number, state: ChaserState): void {
     const dist = this.distanceTo(player);
     const lead = Math.min(0.5, dist / 60);
@@ -150,6 +152,11 @@ export class Clown {
     let target = cruise * (enraged ? lerp(RINK_CHASE[2], RINK_ENRAGED, state.rage) : RINK_CHASE[Math.min(state.crashes, 2)]);
     if (this.surge > 0) target += 3;
     this.surge = Math.max(0, this.surge - dt);
+    if (!enraged) {
+      // Eases off as it nears its leash distance, and waits there if the doctor turns back.
+      const hold = RINK_LEASH[Math.min(state.crashes, 2)];
+      if (dist < hold) target = Math.min(target, player.actualSpeed * 0.8) * clamp((dist - hold * 0.5) / (hold * 0.5), 0, 1);
+    }
     this.lunge = damp(this.lunge, enraged && dist < 7 ? 1 : 0, 5, dt);
     target += this.lunge * 3;
     // No cheap kills while the doctor is picking himself up.

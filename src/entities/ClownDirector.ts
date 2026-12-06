@@ -161,7 +161,9 @@ export class ClownDirector {
         }
         // The grab: only once the doctor is back on his feet with a moment's grace after any crash.
         const grace = player.crashed || player.invuln > CATCH_GRACE;
-        if (c.stumble <= 0 && !grace && c.distanceTo(player) < CATCH_RADIUS && Math.abs(c.pos.y - player.pos.y) < 1.8) {
+        // On the rink you can turn straight back past it, so a calm clown never grabs.
+        const calm = isSkating() && crashes < 3;
+        if (c.stumble <= 0 && !grace && !calm &&c.distanceTo(player) < CATCH_RADIUS && Math.abs(c.pos.y - player.pos.y) < 1.8) {
           caught = c;
         }
         continue;
