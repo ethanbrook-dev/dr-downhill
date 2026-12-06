@@ -6,12 +6,24 @@ import { geos, mats } from './props';
 const CHUNKS_BEHIND = 2;
 const CHUNKS_AHEAD = 6;
 
+/** What the game needs from a map: the endless slope and the rink both provide it. */
+export interface Level {
+  reset(): void;
+  update(playerZ: number, dt: number, time: number): void;
+  forObstaclesNear(z: number, fn: (o: Obstacle) => void): void;
+  forPickupsNear(z: number, fn: (p: Pickup) => void): void;
+}
+
 /** Endless terrain: a fixed pool of chunks recycled from behind to the front. */
-export class World {
+export class World implements Level {
   private readonly chunks: Chunk[] = [];
 
   constructor(scene: THREE.Scene) {
     for (let i = 0; i < CHUNKS_BEHIND + CHUNKS_AHEAD + 1; i++) this.chunks.push(new Chunk(scene));
+  }
+
+  setVisible(visible: boolean): void {
+    for (const c of this.chunks) c.mesh.visible = c.props.visible = visible;
   }
 
   reset(): void {

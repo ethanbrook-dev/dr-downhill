@@ -41,6 +41,15 @@ Works on phones too. On-screen buttons show up automatically on touch devices.
 
 ---
 
+## ⛸️ Ski or Skate
+
+Pick on the home menu (click, or <kbd>←</kbd> <kbd>→</kbd>).
+
+- **Ski:** the endless mountain.
+- **Ice skate:** a flat, enclosed rink. Steer all the way round, dodge cones and snowmen, and outskate the clown. Grab **NITRO** bottles for a burst of speed. Pickups respawn, so keep lapping. The boards just turn you, they never count as a crash.
+
+---
+
 ## 🤡 The Three Strikes Rule
 
 Hitting a tree, rock, snowman or log counts as a **crash**. Every crash lets the clown close the gap.

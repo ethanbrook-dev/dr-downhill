@@ -17,8 +17,8 @@ import {
 } from './terrain';
 import { geos, mats } from './props';
 
-export type ObstacleKind = 'tree' | 'rock' | 'snowman' | 'log' | 'drift';
-export type PickupKind = 'coin' | 'medkit' | 'syringe';
+export type ObstacleKind = 'tree' | 'rock' | 'snowman' | 'log' | 'drift' | 'cone';
+export type PickupKind = 'coin' | 'medkit' | 'syringe' | 'nitro';
 
 export interface Obstacle {
   kind: ObstacleKind;
@@ -204,6 +204,11 @@ export class Chunk {
         h = 1.0 * scale;
         halfLen = 3.1 * scale;
         rotY = 0;
+        break;
+      case 'cone':
+        geo = geos.cone;
+        r = 0.6 * scale;
+        h = 1.2 * scale;
         break;
       case 'drift':
         geo = geos.drift;

@@ -74,6 +74,9 @@ export class ClownModel {
   private time = Math.random() * 10;
   private lean = 0;
   private enraged = false;
+  private skating = false;
+  private readonly skiParts: THREE.Object3D[] = [];
+  private readonly blades: THREE.Object3D[] = [];
 
   constructor(readonly kind: ClownKind, palette: ClownPalette, scale = 1) {
     this.baseScale = scale;
@@ -86,8 +89,10 @@ export class ClownModel {
     this.rig = pivot(this.root);
     if (kind === 'skier') {
       for (const x of [-0.2, 0.2]) {
-        add(this.rig, new THREE.BoxGeometry(0.17, 0.05, 2.0), toon(palette.accent), x, 0.03, 0);
-        add(this.rig, new THREE.BoxGeometry(0.17, 0.05, 0.36), toon(palette.accent), x, 0.1, -1.1).rotation.x = 0.6;
+        const ski = add(this.rig, new THREE.BoxGeometry(0.17, 0.05, 2.0), toon(palette.accent), x, 0.03, 0);
+        const tip = add(this.rig, new THREE.BoxGeometry(0.17, 0.05, 0.36), toon(palette.accent), x, 0.1, -1.1);
+        tip.rotation.x = 0.6;
+        this.skiParts.push(ski, tip);
       }
     }
 
@@ -98,6 +103,9 @@ export class ClownModel {
     for (const leg of [this.legL, this.legR]) {
       add(leg, new THREE.CylinderGeometry(0.13, 0.17, legY - 0.12, 8), suit, 0, -(legY - 0.12) / 2, 0);
       add(leg, new THREE.SphereGeometry(0.2, 10, 8), shoe, 0, -legY + 0.1, -0.16).scale.set(0.95, 0.6, 1.7);
+      const blade = add(leg, new THREE.BoxGeometry(0.05, 0.09, 0.8), toon(0xdfe6ee), 0, -legY + 0.03, -0.16);
+      blade.visible = false;
+      this.blades.push(blade);
     }
 
     this.body = pivot(this.rig, 0, legY, 0);
@@ -168,6 +176,14 @@ export class ClownModel {
     }
   }
 
+  /** Swap skis for ice skates. */
+  setSkating(on: boolean): void {
+    this.skating = on;
+    for (const s of this.skiParts) s.visible = !on;
+    for (const b of this.blades) b.visible = on;
+    this.legL.rotation.z = this.legR.rotation.z = 0;
+  }
+
   /** Enraged look: bigger, glowing red eyes. */
   setEnraged(on: boolean): void {
     this.enraged = on;
@@ -193,6 +209,12 @@ export class ClownModel {
       this.legR.rotation.x = 0.35;
       this.rig.position.y = -0.08;
       this.body.rotation.x = p.style === 'ski' ? -0.15 + Math.sin(t * 5) * 0.12 : -0.45 - p.lunge * 0.3;
+    }
+
+    if (this.skating) {
+      const push = Math.sin(p.phase);
+      this.legL.rotation.z = -Math.max(0, push) * 0.45;
+      this.legR.rotation.z = Math.max(0, -push) * 0.45;
     }
 
     this.lean = damp(this.lean, -p.steer * 0.35 + (p.style === 'ski' ? Math.sin(t * 4.5) * 0.3 : 0), 6, dt);

@@ -216,6 +216,27 @@ function syringe(): THREE.BufferGeometry {
   ]);
 }
 
+/** Orange training cone for the rink. */
+function cone(): THREE.BufferGeometry {
+  return merge([
+    part(new THREE.BoxGeometry(1.1, 0.14, 1.1), 0x2b2f3a, { p: [0, 0.07, 0] }),
+    part(new THREE.ConeGeometry(0.45, 1.3, 10), 0xff6a13, { p: [0, 0.75, 0] }),
+    part(new THREE.CylinderGeometry(0.22, 0.29, 0.22, 10), 0xffffff, { p: [0, 0.73, 0] }),
+  ]);
+}
+
+/** Nitro bottle with a flame under it. */
+function nitro(): THREE.BufferGeometry {
+  return merge([
+    part(new THREE.CylinderGeometry(0.4, 0.4, 1.1, 12), 0x1f5bff),
+    part(new THREE.SphereGeometry(0.4, 12, 8), 0x1f5bff, { p: [0, 0.55, 0] }),
+    part(new THREE.CylinderGeometry(0.42, 0.42, 0.25, 12), 0xffffff),
+    part(new THREE.CylinderGeometry(0.14, 0.14, 0.3, 8), 0xc9d3e0, { p: [0, 1.05, 0] }),
+    part(new THREE.ConeGeometry(0.32, 0.7, 10), 0xff8a00, { p: [0, -0.9, 0], r: [Math.PI, 0, 0] }),
+    part(new THREE.ConeGeometry(0.17, 0.45, 8), 0xffe14a, { p: [0, -1.05, 0], r: [Math.PI, 0, 0] }),
+  ]);
+}
+
 function mountain(seed: number): THREE.BufferGeometry {
   const g = part(new THREE.ConeGeometry(1, 1, 9, 3), 0x8ea7c9);
   const pos = g.attributes.position;
@@ -248,6 +269,8 @@ export const geos = {
   coin: coin(),
   medkit: medkit(),
   syringe: syringe(),
+  cone: cone(),
+  nitro: nitro(),
   mountains: [mountain(1), mountain(2), mountain(3)],
 };
 

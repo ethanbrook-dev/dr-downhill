@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { clamp, damp } from '../core/math';
 import { PATH_HALF, featureAt, gapDepth, groundHeight, pathX } from '../world/terrain';
-import type { World } from '../world/World';
+import type { Level } from '../world/World';
 import { PLAYER_RADIUS, type Player } from './Player';
 import { toon } from './toon';
 
@@ -160,7 +160,7 @@ export class CookieDirector {
   }
 
   /** Keep spawns off jumps, other boulders and static obstacles. */
-  private spawnOk(x: number, z: number, world: World): boolean {
+  private spawnOk(x: number, z: number, world: Level): boolean {
     const f = featureAt(z);
     if (f && z < f.rampZ + 20 && z > f.gapEnd - 15) return false;
     for (const c of this.cookies) {
@@ -174,7 +174,7 @@ export class CookieDirector {
   }
 
   /** Once per frame. Returns 'behind' when a boulder starts rolling in from uphill. */
-  updateSpawning(dt: number, elapsed: number, player: Player, cruise: number, world: World): 'behind' | 'ahead' | null {
+  updateSpawning(dt: number, elapsed: number, player: Player, cruise: number, world: Level): 'behind' | 'ahead' | null {
     this.behindTimer -= dt;
     this.aheadTimer -= dt;
     const pz = player.pos.z;
@@ -209,7 +209,7 @@ export class CookieDirector {
   }
 
   /** Physics step for all boulders. */
-  step(dt: number, player: Player, cruise: number, world: World, cb: CookieCallbacks): void {
+  step(dt: number, player: Player, cruise: number, world: Level, cb: CookieCallbacks): void {
     for (const c of this.cookies) {
       if (!c.active) continue;
 
@@ -246,7 +246,7 @@ export class CookieDirector {
   }
 
   /** Boulders swerve around trees and rocks rather than rolling through them. */
-  private slideAroundObstacles(c: Cookie, world: World): void {
+  private slideAroundObstacles(c: Cookie, world: Level): void {
     world.forObstaclesNear(c.pos.z, (o) => {
       if (o.kind === 'drift') return;
       const dx = c.pos.x - o.x;

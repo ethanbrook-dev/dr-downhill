@@ -11,6 +11,8 @@ export interface CamFocus {
   speedN: number;
   boost: boolean;
   airborne: boolean;
+  /** Rink: stay directly behind the skater however far they turn. */
+  rink: boolean;
 }
 
 /**
@@ -85,16 +87,17 @@ export class CameraRig {
         lookAt.set(this.target.x - Math.sin(f.heading) * 10, this.target.y + 3.5, this.target.z + Math.cos(f.heading) * 10);
         break;
       default: {
-        yaw = f.heading * 0.5;
-        yawRate = 3.5;
+        yaw = f.heading * (f.rink ? 1 : 0.5);
+        yawRate = f.rink ? 5 : 3.5;
         // High chase cam pitched ~50 deg down: doctor near the bottom, slope ahead in view.
         dist = 6.5 + f.speedN * 1.5;
         height = 13 + f.speedN * 1.5;
         const ahead = 6;
+        const aim = f.heading * (f.rink ? 1 : 0.7);
         lookAt.set(
-          this.target.x + Math.sin(f.heading * 0.7) * ahead,
+          this.target.x + Math.sin(aim) * ahead,
           this.target.y - ahead * 0.3,
-          this.target.z - Math.cos(f.heading * 0.7) * ahead,
+          this.target.z - Math.cos(aim) * ahead,
         );
       }
     }
